@@ -1,0 +1,457 @@
+// ============================================================
+// schema.prisma
+// Creator Discovery & Managed Advertising Platform
+// Final version — includes all decisions agreed upon during review
+// ============================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  ADMIN
+  CREATOR
+  ADVERTISER
+}
+
+enum Category {
+  HOME_FURNITURE
+  BEAUTY
+  HEALTH_WELLNESS
+  TECHNOLOGY
+  INTERIOR_DESIGN
+  REAL_ESTATE
+  ART_DESIGN
+  AUTOMOTIVE
+  FASHION
+  FITNESS
+  ENTERTAINMENT
+  TRAVEL
+  FOOD_COOKING
+  CONSTRUCTION
+  KIDS_PARENTING
+  EDUCATION
+  LIFESTYLE
+  SOCIETY
+  SPORT
+  BUSINESS_FINANCE
+}
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SubscriptionStatus {
+  PENDING
+  TRIAL
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum SubscriptionType {
+  CREATOR
+  ADVERTISER
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AdvertiserType {
+  COMPANY
+  BRAND
+  AGENCY
+  STORE
+  INDIVIDUAL
+}
+
+enum AdvertisingRequestStatus {
+  NEW
+  CONTACTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum Currency {
+  USD
+  TRY
+}
+
+enum ActionTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+  ACCOUNT_UNLOCK
+}
+
+// ============================================================
+// User & Authentication (Decisions 1, 2, 7, 8, 9, 10)
+// ============================================================
+
+model User {
+  id       String @id @default(uuid())
+  email    String @unique
+  password String
+  phone    String
+  role     Role
+  status   String @default("ACTIVE") // ACTIVE | BLOCKED
+
+  emailVerified Boolean @default(false)
+
+  // Temporary account lock (Decision 8)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creatorProfile    CreatorProfile?
+  advertiserProfile AdvertiserProfile?
+
+  refreshTokens       RefreshToken[]
+  actionTokens        ActionToken[]
+  subscriptions       Subscription[]
+  payments            Payment[]
+  unlocks             CreatorProfileUnlock[]
+  advertisingRequests AdvertisingRequest[]
+
+  reviewedPayments      Payment[]        @relation("PaymentReviewedBy")
+  reviewedVerifications CreatorProfile[] @relation("VerificationReviewedBy")
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+// Refresh Token — Decision 1: stored as a PostgreSQL table, hashed
+model RefreshToken {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String   @unique
+  revoked   Boolean  @default(false)
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+}
+
+// Action Token — Decisions 2 and 8
+// Covers three purposes: email verification, password reset, account unlock
+model ActionToken {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String             @unique
+  purpose   ActionTokenPurpose
+  used      Boolean            @default(false)
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+}
+
+// ============================================================
+// Content Creator
+// ============================================================
+
+model CreatorProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bio     String?
+  country String?
+  city    String?
+
+  categories     CreatorCategory[]
+  socialAccounts CreatorSocialAccount[]
+
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationCode   String?
+  rejectionReason    String?
+
+  reviewedByAdminId String?
+  reviewedByAdmin   User?     @relation("VerificationReviewedBy", fields: [reviewedByAdminId], references: [id])
+  reviewedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  unlocks CreatorProfileUnlock[]
+  subCategories CreatorSubCategory[]
+
+  @@index([country, city])
+  @@index([verificationStatus])
+}
+
+// Real categories table (Decision 15) — not a fixed enum for selection
+model CategoryOption {
+  id       String   @id @default(uuid())
+  name     Category @unique
+  isActive Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+
+  creators CreatorCategory[]
+    subCategories SubCategory[]
+}
+
+// Many-to-many relation between creators and categories, max 4 (enforced at code level)
+model CreatorCategory {
+  id               String         @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  categoryId String
+  category   CategoryOption @relation(fields: [categoryId], references: [id])
+
+  @@unique([creatorProfileId, categoryId])
+}
+
+// Real subcategories table, linked to a single parent category (admin-manageable, no code changes needed)
+model SubCategory {
+  id         String         @id @default(uuid())
+  name       String         @unique // stored uppercase, e.g. "SKINCARE"
+  categoryId String
+  category   CategoryOption @relation(fields: [categoryId], references: [id])
+  isActive   Boolean        @default(true)
+
+  createdAt DateTime @default(now())
+
+  creators CreatorSubCategory[]
+}
+
+// Many-to-many relation between a creator and subcategories
+// Business rule (enforced at code level, not the database): max 4 main categories,
+// and a flexible total of up to 6 subcategories combined across those categories
+model CreatorSubCategory {
+  id               String         @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  subCategoryId String
+  subCategory   SubCategory @relation(fields: [subCategoryId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([creatorProfileId, subCategoryId])
+}
+
+
+// Real platforms table (free text instead of a fixed enum — addable from the admin panel without code changes)
+model PlatformOption {
+  id       String  @id @default(uuid())
+  name     String  @unique // Always stored uppercase (normalized in code): "FACEBOOK", "INSTAGRAM"...
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+
+  accounts CreatorSocialAccount[]
+}
+
+// A creator's account on a given platform — only one link per platform per creator
+model CreatorSocialAccount {
+  id               String         @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  platformId String
+  platform   PlatformOption @relation(fields: [platformId], references: [id])
+
+  url            String
+  followersCount Int?
+  verified       Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@unique([creatorProfileId, platformId])
+}
+
+// ============================================================
+// Advertiser Profile
+// ============================================================
+
+model AdvertiserProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  businessName String
+  type         AdvertiserType
+  category     String
+  contactName  String
+  phone        String
+
+  currency Currency @default(USD) // Decision 13: advertiser's preferred currency
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================
+// Unlock
+// ============================================================
+
+model CreatorProfileUnlock {
+  id String @id @default(uuid())
+
+  advertiserUserId String
+  advertiserUser   User   @relation(fields: [advertiserUserId], references: [id])
+
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id])
+
+  unlockedAt DateTime @default(now())
+
+  @@unique([advertiserUserId, creatorProfileId, subscriptionId])
+  @@index([advertiserUserId])
+  @@index([creatorProfileId])
+}
+
+// ============================================================
+// Subscriptions & Plans
+// ============================================================
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid())
+  name         String
+  price        Decimal  @db.Decimal(10, 2)
+  currency     Currency
+  durationDays Int
+  unlockLimit  Int
+  isActive     Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  planId String?
+  plan   SubscriptionPlan? @relation(fields: [planId], references: [id])
+
+  type   SubscriptionType
+  status SubscriptionStatus @default(PENDING)
+
+  startsAt    DateTime?
+  endsAt      DateTime?
+  trialEndsAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments Payment[]
+  unlocks  CreatorProfileUnlock[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([endsAt])
+}
+
+// ============================================================
+// Payments (Decision 14: separation of duties)
+// ============================================================
+
+model PaymentMethod {
+  id           String  @id @default(uuid())
+  name         String
+  instructions String
+  identifier   String
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+
+  payments Payment[]
+}
+
+model Payment {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id])
+
+  paymentMethodId String
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id])
+
+  amount   Decimal       @db.Decimal(10, 2)
+  currency Currency
+  status   PaymentStatus @default(PENDING)
+
+  transactionReference String?
+  proofFileUrl         String
+
+  // Separation of duties (Decision 14): the admin who first opens the request cannot approve it
+  firstReviewedByAdminId String?
+  firstReviewedByAdmin   User?     @relation("PaymentReviewedBy", fields: [firstReviewedByAdminId], references: [id])
+  firstReviewedAt        DateTime?
+
+  approvedOrRejectedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([userId])
+}
+
+// ============================================================
+// Managed Advertising
+// ============================================================
+
+model AdvertisingRequest {
+  id String @id @default(uuid())
+
+  advertiserUserId String
+  advertiserUser   User   @relation(fields: [advertiserUserId], references: [id], onDelete: Cascade)
+
+  businessInformation    String
+  productOrService       String
+  objective              String
+  targetAudience         String
+  preferredPlatforms     String[]
+  preferredCountry       String
+  preferredCity          String
+  budget                 String
+  expectedTimeline       String
+  additionalRequirements String?
+  contactInformation     String
+
+  status AdvertisingRequestStatus @default(NEW)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
