@@ -57,7 +57,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 /src/generated/prisma
 
-
 # AI agent skill files (not part of the application itself)
 .claude/
 .cursor/
@@ -65,3 +64,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .agents/
 .devin/
 skills-lock.json
+*.tsbuildinfo 
+ 
