@@ -8,6 +8,8 @@ const DURATION_PATTERN = /^\d+[smhd]$/;
 
 const REQUIRED_VARS = [
   'DATABASE_URL',
+  'NODE_ENV',
+  'CORS_ALLOWED_ORIGINS',
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
   'JWT_ACTION_SECRET',
@@ -36,6 +38,14 @@ const DURATION_VARS = [
 function isValidPort(value: string): boolean {
   const port = Number(value);
   return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+// Reads CORS_ALLOWED_ORIGINS (comma-separated) and returns a clean list of origins.
+export function getAllowedOrigins(): string[] {
+  return (process.env.CORS_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 }
 
 // Collects every problem, prints them all, and stops the process if any exist.
@@ -106,6 +116,27 @@ export function validateEnv(): void {
     !databaseUrl.startsWith('postgres://')
   ) {
     errors.push('DATABASE_URL must start with postgresql://');
+  }
+
+  // 8) NODE_ENV must be one of the two environments the contract defines.
+  const nodeEnv = process.env.NODE_ENV;
+  if (nodeEnv && nodeEnv !== 'development' && nodeEnv !== 'production') {
+    errors.push('NODE_ENV must be "development" or "production"');
+  }
+
+  // 9) Each CORS origin must be a bare origin: scheme + host (+ port), no path, no trailing slash.
+  for (const origin of getAllowedOrigins()) {
+    let isValid = false;
+    try {
+      isValid = new URL(origin).origin === origin;
+    } catch {
+      isValid = false;
+    }
+    if (!isValid) {
+      errors.push(
+        `CORS_ALLOWED_ORIGINS contains an invalid origin: ${origin} (expected e.g. https://app.example.com)`,
+      );
+    }
   }
 
   if (errors.length > 0) {
