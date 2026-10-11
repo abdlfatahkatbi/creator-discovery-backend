@@ -149,6 +149,7 @@ model RefreshToken {
 
   createdAt DateTime @default(now())
 
+// this index is used to quickly find all refresh tokens for a user, e.g., when revoking all tokens
   @@index([userId])
   @@index([tokenHash])
 }

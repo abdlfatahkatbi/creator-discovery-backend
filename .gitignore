@@ -64,5 +64,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .agents/
 .devin/
 skills-lock.json
-*.tsbuildinfo 
- 
+*.tsbuildinfo
