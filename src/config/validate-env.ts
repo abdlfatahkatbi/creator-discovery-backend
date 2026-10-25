@@ -5,6 +5,7 @@ const MIN_SECRET_LENGTH = 32;
 
 // Simple durations only: a number followed by s, m, h, or d (e.g. "15m", "7d").
 const DURATION_PATTERN = /^\d+[smhd]$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const REQUIRED_VARS = [
   'DATABASE_URL',
@@ -125,7 +126,12 @@ export function validateEnv(): void {
   }
 
   // 9) Each CORS origin must be a bare origin: scheme + host (+ port), no path, no trailing slash.
-  for (const origin of getAllowedOrigins()) {
+  const rawCors = process.env.CORS_ALLOWED_ORIGINS ?? '';
+  const allowedOrigins = getAllowedOrigins();
+  if (rawCors.trim() !== '' && allowedOrigins.length === 0) {
+    errors.push('CORS_ALLOWED_ORIGINS is set but contains no valid origin');
+  }
+  for (const origin of allowedOrigins) {
     let isValid = false;
     try {
       isValid = new URL(origin).origin === origin;
@@ -137,6 +143,11 @@ export function validateEnv(): void {
         `CORS_ALLOWED_ORIGINS contains an invalid origin: ${origin} (expected e.g. https://app.example.com)`,
       );
     }
+  }
+
+  const mailFrom = process.env.MAIL_FROM;
+  if (mailFrom && !EMAIL_PATTERN.test(mailFrom)) {
+    errors.push('MAIL_FROM must be a valid email address');
   }
 
   if (errors.length > 0) {

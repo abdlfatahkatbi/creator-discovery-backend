@@ -3,30 +3,59 @@ import {
   Catch,
   ArgumentsHost,
   HttpException,
+  HttpStatus,
+  Logger, // FIX: for error logging
 } from '@nestjs/common';
-import { Response } from 'express';
+import { Request, Response } from 'express'; // FIX: need Request to reuse requestId
 import { randomUUID } from 'crypto';
 
-@Catch(HttpException)
+@Catch() // FIX: was @Catch(HttpException) — now catches all errors
 export class HttpExceptionFilter implements ExceptionFilter {
-  catch(exception: HttpException, host: ArgumentsHost) {
+  private readonly logger = new Logger(HttpExceptionFilter.name); // FIX: log server errors
+
+  catch(exception: unknown, host: ArgumentsHost) {
+    // FIX: was HttpException only
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const status = exception.getStatus();
-    const exceptionResponse = exception.getResponse();
+    const request = ctx.getRequest<Request & { requestId?: string }>(); // FIX: reuse shared requestId
+    const requestId = request.requestId ?? randomUUID(); // FIX: same ID as interceptor
 
-    let code = 'UNKNOWN_ERROR';
-    let message = exception.message;
+    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let code = 'INTERNAL_ERROR';
+    let message = 'Internal server error'; // FIX: generic message for unexpected errors
 
-    if (typeof exceptionResponse === 'object' && 'code' in exceptionResponse) {
-      code = (exceptionResponse as any).code;
-      message = (exceptionResponse as any).message;
+    if (exception instanceof HttpException) {
+      status = exception.getStatus();
+      const exceptionResponse = exception.getResponse();
+      code = 'UNKNOWN_ERROR';
+      message = exception.message;
+      if (
+        typeof exceptionResponse === 'object' &&
+        exceptionResponse !== null &&
+        'code' in exceptionResponse
+      ) {
+        code = (exceptionResponse as any).code;
+        message = (exceptionResponse as any).message;
+      }
+      if (status >= 500) {
+        // FIX: log server errors only
+        this.logger.error(
+          `[${requestId}] ${request.method} ${request.url}`,
+          (exception as Error).stack,
+        );
+      }
+    } else {
+      // FIX: unexpected error (TypeError etc.) — log it, hide details from client
+      this.logger.error(
+        `[${requestId}] ${request.method} ${request.url}`,
+        exception instanceof Error ? exception.stack : String(exception),
+      );
     }
 
     response.status(status).json({
       error: { code, message },
       meta: {
-        requestId: randomUUID(),
+        requestId, // FIX: same ID as interceptor
         timestamp: new Date().toISOString(),
       },
     });

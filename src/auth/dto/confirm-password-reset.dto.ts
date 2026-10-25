@@ -1,12 +1,16 @@
-import { IsString, MinLength, Matches } from 'class-validator';
+import { IsString, MinLength, Matches, IsNotEmpty } from 'class-validator'; // FIX: add IsNotEmpty
 
 export class ConfirmPasswordResetDto {
   @IsString()
+  @IsNotEmpty({ message: 'Token is required' }) // FIX: was no empty check
   token: string;
 
   @IsString()
-  @MinLength(12)
-  @Matches(/[A-Z]/)
-  @Matches(/[0-9]/)
+  @IsNotEmpty({ message: 'New password is required' }) // FIX: was no empty check
+  @MinLength(12, { message: 'Password must be at least 12 characters long' }) // FIX: add message
+  @Matches(/[A-Z]/, {
+    message: 'Password must contain at least one uppercase letter',
+  }) // FIX: add message
+  @Matches(/[0-9]/, { message: 'Password must contain at least one number' }) // FIX: add message
   newPassword: string;
 }

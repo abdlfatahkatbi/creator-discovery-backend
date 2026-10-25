@@ -7,7 +7,6 @@ import {
   IsNotEmpty,
 } from 'class-validator';
 import { Role } from '../../generated/prisma/enums';
-
 /**
  * Data Transfer Object for user registration.
  **/

@@ -13,7 +13,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     PrismaModule,
     MailModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    JwtModule.register({}),
+    JwtModule.register({}), // FIX: no global Throttler here — configured once in AppModule
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],

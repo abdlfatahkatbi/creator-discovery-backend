@@ -14,6 +14,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const isProduction = process.env.NODE_ENV === 'production';
 
+  app.enableShutdownHooks();
+
   // Security headers. The default Content-Security-Policy upgrades http to https,
   // which breaks Swagger UI on localhost, so it is turned off outside production.
   app.use(
@@ -54,4 +56,8 @@ async function bootstrap() {
 
   await app.listen(process.env.PORT ?? 3000);
 }
-bootstrap();
+// FIX 2: التقاط أي خطأ أثناء الإقلاع وطباعته بوضوح ثم إيقاف العملية بكود فشل
+bootstrap().catch((error) => {
+  console.error('Failed to start application:', error);
+  process.exit(1);
+});
