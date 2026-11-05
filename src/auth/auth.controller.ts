@@ -8,7 +8,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { Throttle, SkipThrottle } from '@nestjs/throttler'; // FIX: rate limiting per endpoint
+import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -19,31 +19,38 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { ConfirmTokenDto } from './dto/confirm-token.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ConfirmPasswordResetDto } from './dto/confirm-password-reset.dto';
-// FIX: removed RequestUnlockDto — unlock flow deleted
+
+const ONE_MINUTE = 60_000;
+const FIFTEEN_MINUTES = 15 * ONE_MINUTE;
+const ONE_HOUR = 60 * ONE_MINUTE;
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Throttle({ default: { limit: 3, ttl: 60000 } }) // FIX: max 3 registrations per minute per IP
+  // Decision 7: 3 new accounts max per hour per IP.
+  @Throttle({ default: { limit: 3, ttl: ONE_HOUR } })
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
-  @Throttle({ default: { limit: 5, ttl: 60000 } }) // FIX: max 5 login attempts per minute — replaces lockedUntil
+  // Decision 7: 5 failed attempts max per 15 minutes per account/IP.
+  @Throttle({ default: { limit: 5, ttl: FIFTEEN_MINUTES } })
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
 
-  @Throttle({ default: { limit: 10, ttl: 60000 } }) // FIX: refresh is less sensitive but still limited
+  // Not covered by Decision 7: token rotation needs a little headroom.
+  @Throttle({ default: { limit: 10, ttl: ONE_MINUTE } })
   @Post('refresh')
   refresh(@Body() dto: RefreshTokenDto) {
     return this.authService.refreshTokens(dto);
   }
 
-  @SkipThrottle() // FIX: authenticated users are not brute-forcing logout
+  // Authenticated users are not brute-forcing logout.
+  @SkipThrottle()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -53,7 +60,8 @@ export class AuthController {
     return this.authService.logout(user.userId);
   }
 
-  @Throttle({ default: { limit: 3, ttl: 60000 } }) // FIX: prevent email spam
+  // Decision 7: resending a confirmation link is capped at 5 per hour per email.
+  @Throttle({ default: { limit: 5, ttl: ONE_HOUR } })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @Post('verify-email/request')
@@ -62,23 +70,24 @@ export class AuthController {
     return this.authService.requestEmailVerification(user.userId);
   }
 
-  @SkipThrottle() // FIX: token verification is single-use and already rate-limited by token expiry
+  // Single-use token, already bounded by its 24h expiry.
+  @SkipThrottle()
   @Post('verify-email/confirm')
   confirmEmailVerification(@Body() dto: ConfirmTokenDto) {
     return this.authService.confirmEmailVerification(dto.token);
   }
 
-  @Throttle({ default: { limit: 3, ttl: 60000 } }) // FIX: prevent password-reset email flooding
+  // Decision 7: resending a reset link is capped at 5 per hour per email.
+  @Throttle({ default: { limit: 5, ttl: ONE_HOUR } })
   @Post('password-reset/request')
   requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
     return this.authService.requestPasswordReset(dto.email);
   }
 
-  @Throttle({ default: { limit: 5, ttl: 60000 } }) // FIX: prevent brute-force token guessing
+  // Guards against token guessing by shortening the window.
+  @Throttle({ default: { limit: 5, ttl: FIFTEEN_MINUTES } })
   @Post('password-reset/confirm')
   confirmPasswordReset(@Body() dto: ConfirmPasswordResetDto) {
     return this.authService.confirmPasswordReset(dto.token, dto.newPassword);
   }
-
-  // FIX: deleted unlock-account/request and unlock-account/confirm — replaced by Throttler
 }

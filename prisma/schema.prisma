@@ -94,7 +94,14 @@ enum Currency {
 enum ActionTokenPurpose {
   EMAIL_VERIFICATION
   PASSWORD_RESET
-  ACCOUNT_UNLOCK
+}
+
+// Fixed list (MVP): admins ask for a deploy instead of managing a table.
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+  YOUTUBE
 }
 
 // ============================================================
@@ -110,10 +117,6 @@ model User {
   status   String @default("ACTIVE") // ACTIVE | BLOCKED
 
   emailVerified Boolean @default(false)
-
-  // Temporary account lock (Decision 8)
-  failedLoginAttempts Int       @default(0)
-  lockedUntil         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -184,7 +187,9 @@ model CreatorProfile {
   country String?
   city    String?
 
-  categories     CreatorCategory[]
+  // Max 4, enforced in code — a fixed enum keeps the list simple for the MVP.
+  categories Category[]
+
   socialAccounts CreatorSocialAccount[]
 
   verificationStatus VerificationStatus @default(PENDING)
@@ -199,75 +204,9 @@ model CreatorProfile {
   updatedAt DateTime @updatedAt
 
   unlocks CreatorProfileUnlock[]
-  subCategories CreatorSubCategory[]
 
   @@index([country, city])
   @@index([verificationStatus])
-}
-
-// Real categories table (Decision 15) — not a fixed enum for selection
-model CategoryOption {
-  id       String   @id @default(uuid())
-  name     Category @unique
-  isActive Boolean  @default(true)
-
-  createdAt DateTime @default(now())
-
-  creators CreatorCategory[]
-    subCategories SubCategory[]
-}
-
-// Many-to-many relation between creators and categories, max 4 (enforced at code level)
-model CreatorCategory {
-  id               String         @id @default(uuid())
-  creatorProfileId String
-  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
-
-  categoryId String
-  category   CategoryOption @relation(fields: [categoryId], references: [id])
-
-  @@unique([creatorProfileId, categoryId])
-}
-
-// Real subcategories table, linked to a single parent category (admin-manageable, no code changes needed)
-model SubCategory {
-  id         String         @id @default(uuid())
-  name       String         @unique // stored uppercase, e.g. "SKINCARE"
-  categoryId String
-  category   CategoryOption @relation(fields: [categoryId], references: [id])
-  isActive   Boolean        @default(true)
-
-  createdAt DateTime @default(now())
-
-  creators CreatorSubCategory[]
-}
-
-// Many-to-many relation between a creator and subcategories
-// Business rule (enforced at code level, not the database): max 4 main categories,
-// and a flexible total of up to 6 subcategories combined across those categories
-model CreatorSubCategory {
-  id               String         @id @default(uuid())
-  creatorProfileId String
-  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
-
-  subCategoryId String
-  subCategory   SubCategory @relation(fields: [subCategoryId], references: [id])
-
-  createdAt DateTime @default(now())
-
-  @@unique([creatorProfileId, subCategoryId])
-}
-
-
-// Real platforms table (free text instead of a fixed enum — addable from the admin panel without code changes)
-model PlatformOption {
-  id       String  @id @default(uuid())
-  name     String  @unique // Always stored uppercase (normalized in code): "FACEBOOK", "INSTAGRAM"...
-  isActive Boolean @default(true)
-
-  createdAt DateTime @default(now())
-
-  accounts CreatorSocialAccount[]
 }
 
 // A creator's account on a given platform — only one link per platform per creator
@@ -276,8 +215,7 @@ model CreatorSocialAccount {
   creatorProfileId String
   creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
 
-  platformId String
-  platform   PlatformOption @relation(fields: [platformId], references: [id])
+  platform Platform
 
   url            String
   followersCount Int?
@@ -285,7 +223,7 @@ model CreatorSocialAccount {
 
   createdAt DateTime @default(now())
 
-  @@unique([creatorProfileId, platformId])
+  @@unique([creatorProfileId, platform])
 }
 
 // ============================================================

@@ -22,7 +22,8 @@ NestJS 12 + Prisma 7 + PostgreSQL + JWT (argon2) + Nodemailer + Cloudinary
 
 - argon2 for password hashing
 - Refresh/Action tokens hashed in DB (argon2, single-use, 15m/24h)
-- Account lock: 5 fails → 1h lock, unlock via email link only (no auto-unlock)
+- No account lockout — replaced by rate limiting (Decision 7):
+  login 5/15m per IP · register 3/hour per IP · resend link 5/hour per email
 - helmet + CORS allowlist + Swagger disabled in production
 - validateEnv() runs before bootstrap()
 - @nestjs/throttler for rate limiting
