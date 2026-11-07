@@ -14,6 +14,10 @@ const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
   testRegex: '.*\\.spec\\.ts$',
+  // Worktrees under .claude/ hold full copies of the project; scanning them
+  // makes Jest report duplicate package.json names and slows every run.
+  testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.claude/'],
+  modulePathIgnorePatterns: ['<rootDir>/.claude/'],
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
   },

@@ -56,7 +56,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post('logout')
   logout(@Req() request: Request) {
-    const user = request.user as { userId: string; role: string };
+    const user = request.user!;
     return this.authService.logout(user.userId);
   }
 
@@ -66,7 +66,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Post('verify-email/request')
   requestEmailVerification(@Req() request: Request) {
-    const user = request.user as { userId: string; role: string };
+    const user = request.user!;
     return this.authService.requestEmailVerification(user.userId);
   }
 

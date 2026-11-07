@@ -18,11 +18,7 @@ async function bootstrap() {
 
   // Security headers. The default Content-Security-Policy upgrades http to https,
   // which breaks Swagger UI on localhost, so it is turned off outside production.
-  app.use(
-    helmet({
-      ...(isProduction ? {} : { contentSecurityPolicy: false }),
-    }),
-  );
+  app.use(helmet(isProduction ? {} : { contentSecurityPolicy: false }));
 
   // Only browsers on these origins may call the API (tokens travel in the
   // Authorization header, not cookies, so credentials are not enabled).

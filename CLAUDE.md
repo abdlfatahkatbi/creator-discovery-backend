@@ -14,6 +14,8 @@ NestJS 12 + Prisma 7 + PostgreSQL + JWT (argon2) + Nodemailer + Cloudinary
 - Explain ONE file at a time, line by line, in the sequence defined in `.claude/skills/review/SKILL.md`
 - After each file: [Summary] + [Vocabulary] + [Critical Issues]
 - Never edit code without explicit user permission ("تم" / "عدّل" / "fix it")
+- If [Critical Issues] is not empty, say so explicitly and offer to fix them
+  before moving to the next file — never leave them silently open
 - When fixing: send full file as copy-paste code block, user pastes manually
 - Keep replies concise to save tokens
 - Ask "هل فهمت هذا الملف قبل ما ننتقل للي بعده؟" after each file

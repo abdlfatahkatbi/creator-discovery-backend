@@ -7,37 +7,51 @@ import {
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { randomUUID } from 'crypto';
+import { Paginated } from '../dto/pagination.dto';
+
+export interface ResponseMeta {
+  requestId: string;
+  timestamp: string;
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+}
 
 export interface Response<T> {
   data: T;
-  meta: {
-    requestId: string;
-    timestamp: string;
-  };
+  meta: ResponseMeta;
 }
 
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<
   T,
-  Response<T>
+  Response<unknown>
 > {
   intercept(
     context: ExecutionContext,
     next: CallHandler,
-  ): Observable<Response<T>> {
+  ): Observable<Response<unknown>> {
     const request = context.switchToHttp().getRequest() as {
       requestId?: string;
-    }; // FIX: read shared ID
-    const requestId = (request.requestId ??= randomUUID()); // FIX: same ID reused in filter
+    };
+    const requestId = (request.requestId ??= randomUUID());
 
     return next.handle().pipe(
-      map((data) => ({
-        data,
-        meta: {
-          requestId, // FIX: was randomUUID() new each time
+      map((data): Response<unknown> => {
+        const meta: ResponseMeta = {
+          requestId,
           timestamp: new Date().toISOString(),
-        },
-      })),
+        };
+
+        // Paginated results carry their own meta; merge it into the envelope
+        // so the list lands in `data` and the counters in `meta`.
+        if (data instanceof Paginated) {
+          return { data: data.data, meta: { ...meta, ...data.meta } };
+        }
+
+        return { data, meta };
+      }),
     );
   }
 }

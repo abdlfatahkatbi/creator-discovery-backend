@@ -2,11 +2,12 @@ import { Injectable, UnauthorizedException } from '@nestjs/common'; // FIX: need
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../../prisma/prisma.service'; // FIX: to verify user still exists and is not blocked
+import { Role } from '../../generated/prisma/enums';
 
 // Payload shape encoded inside the access token.
 interface JwtPayload {
   sub: string;
-  role: string;
+  role: Role;
 }
 
 @Injectable()
@@ -21,11 +22,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   // FIX: now async — checks DB that user still exists and is not blocked
-  async validate(payload: JwtPayload) {
+  async validate(payload: JwtPayload): Promise<{ userId: string; role: Role }> {
     const user = await this.prisma.user.findUnique({
       // FIX: fetch user to ensure they still exist
       where: { id: payload.sub },
-      select: { id: true, status: true },
+      select: { id: true, status: true, role: true },
     });
     if (!user) {
       // FIX: token belongs to a deleted user — reject
@@ -41,6 +42,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         message: 'Account is blocked',
       });
     }
-    return { userId: payload.sub, role: payload.role };
+    // Role is read from the DB, not the token: a demotion takes effect at once
+    // instead of waiting for the old access token to expire.
+    return { userId: user.id, role: user.role };
   }
 }
