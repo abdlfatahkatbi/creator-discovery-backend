@@ -183,9 +183,11 @@ model CreatorProfile {
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  bio     String?
-  country String?
-  city    String?
+  displayName String?
+  avatarUrl   String?
+  bio         String?
+  country     String?
+  city        String?
 
   // Max 4, enforced in code — a fixed enum keeps the list simple for the MVP.
   categories Category[]
