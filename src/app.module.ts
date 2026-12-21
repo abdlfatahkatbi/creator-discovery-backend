@@ -7,21 +7,20 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { CreatorProfilesModule } from './creator-profiles/creator-profiles.module';
+import { AdvertiserProfilesModule } from './advertiser-profiles/advertiser-profiles.module';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot([
-      { name: 'default', ttl: 60000, limit: 20 },
-    ]),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60000, limit: 20 }]),
     PrismaModule,
     AuthModule,
     MailModule,
     CatalogModule,
+    CreatorProfilesModule,
+    AdvertiserProfilesModule,
   ],
   controllers: [AppController],
-  providers: [
-    AppService,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
-  ],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

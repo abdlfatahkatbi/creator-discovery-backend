@@ -17,5 +17,9 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],
+  // FIX: without this, PassportModule's internal provider (AuthModuleOptions)
+  // stays locked inside AuthModule — any other module trying to use
+  // JwtAuthGuard (which needs that provider) fails to start.
+  exports: [PassportModule],
 })
 export class AuthModule {}
