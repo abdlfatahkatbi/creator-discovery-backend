@@ -16,7 +16,8 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { ConfirmTokenDto } from './dto/confirm-token.dto';
+import { RequestEmailVerificationDto } from './dto/request-email-verification.dto';
+import { ConfirmEmailVerificationDto } from './dto/confirm-email-verification.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ConfirmPasswordResetDto } from './dto/confirm-password-reset.dto';
 
@@ -60,21 +61,22 @@ export class AuthController {
     return this.authService.logout(user.userId);
   }
 
-  // Decision 7: resending a confirmation link is capped at 5 per hour per email.
+  // No token required anymore — a user who isn't verified yet can't log in,
+  // so they can't hold an access token to call a protected route either.
+  // Decision 7: resending a verification code is capped at 5 per hour per IP.
   @Throttle({ default: { limit: 5, ttl: ONE_HOUR } })
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
   @Post('verify-email/request')
-  requestEmailVerification(@Req() request: Request) {
-    const user = request.user!;
-    return this.authService.requestEmailVerification(user.userId);
+  requestEmailVerification(@Body() dto: RequestEmailVerificationDto) {
+    return this.authService.requestEmailVerification(dto.email);
   }
 
-  // Single-use token, already bounded by its 24h expiry.
-  @SkipThrottle()
+  // Deliberately NOT @SkipThrottle() anymore: a 6-character code is far more
+  // guessable than the old long token, so confirm attempts must be rate
+  // limited too, on top of the 5-wrong-tries lock inside the service itself.
+  @Throttle({ default: { limit: 10, ttl: FIFTEEN_MINUTES } })
   @Post('verify-email/confirm')
-  confirmEmailVerification(@Body() dto: ConfirmTokenDto) {
-    return this.authService.confirmEmailVerification(dto.token);
+  confirmEmailVerification(@Body() dto: ConfirmEmailVerificationDto) {
+    return this.authService.confirmEmailVerification(dto.email, dto.code);
   }
 
   // Decision 7: resending a reset link is capped at 5 per hour per email.

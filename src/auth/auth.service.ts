@@ -3,8 +3,10 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { randomInt } from 'crypto';
 import { MailService } from '../mail/mail.service';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { LoginDto } from './dto/login.dto';
@@ -24,6 +26,23 @@ function parseDurationToMs(value: string): number {
     d: 86_400_000,
   };
   return n * mult[m[2]];
+}
+
+// Excludes 0/O, 1/I/L on purpose — characters a tired human can misread when
+// copying a code off an email. Generated with crypto.randomInt, not
+// Math.random(): Math.random() is not cryptographically secure and must
+// never be used to generate anything security-sensitive.
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CODE_LENGTH = 6;
+const CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_CODE_ATTEMPTS = 5;
+
+function generateVerificationCode(): string {
+  let code = '';
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  }
+  return code;
 }
 
 @Injectable()
@@ -53,6 +72,11 @@ export class AuthService {
         role: dto.role,
       },
     });
+
+    // Send the first verification code immediately — the user has no access
+    // token yet, so they can't call a protected "send me a code" route.
+    await this.sendVerificationCode(newUser.id, newUser.email);
+
     return {
       id: newUser.id,
       email: newUser.email,
@@ -78,6 +102,16 @@ export class AuthService {
       throw new UnauthorizedException({
         code: 'CREDENTIALS_INVALID_AUTH',
         message: 'Invalid email or password',
+      });
+    }
+
+    // Password is correct, so it's now safe (no enumeration risk — they
+    // already proved they know the password) to tell them specifically that
+    // the account exists but isn't verified yet.
+    if (!user.emailVerified) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED_AUTH',
+        message: 'Please verify your email before logging in',
       });
     }
 
@@ -190,85 +224,109 @@ export class AuthService {
     return refreshToken;
   }
 
-  async requestEmailVerification(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      throw new UnauthorizedException({
-        code: 'CREDENTIALS_INVALID_AUTH',
-        message: 'Invalid email or password',
-      });
-    }
-    const token = this.jwtService.sign(
-      { sub: user.id, purpose: 'EMAIL_VERIFICATION' },
-      { secret: process.env.JWT_ACTION_SECRET, expiresIn: '24h' },
-    );
-    const hashedToken = await argon2.hash(token);
+  // Shared by register() (always) and requestEmailVerification() (resend).
+  // Invalidates any older unused codes for this purpose first, so only the
+  // most recent code a user received is ever valid.
+  private async sendVerificationCode(userId: string, email: string) {
+    await this.prisma.actionToken.updateMany({
+      where: { userId, purpose: 'EMAIL_VERIFICATION', used: false },
+      data: { used: true },
+    });
+
+    const code = generateVerificationCode();
+    const codeHash = await argon2.hash(code);
     const created = await this.prisma.actionToken.create({
-      // FIX: نحفظ المرجع للتراجع إذا فشل البريد
       data: {
-        userId: user.id,
-        tokenHash: hashedToken,
+        userId,
+        tokenHash: codeHash,
         purpose: 'EMAIL_VERIFICATION',
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + CODE_TTL_MS),
       },
     });
-    const link = `${process.env.FRONTEND_URL}/verify-email?token=${token}`;
+
     try {
-      // FIX: إذا فشل البريد نحذف الرمز اليتيم بدل تركه في القاعدة
       await this.mailService.sendMail(
-        user.email,
-        'Verify your email address',
-        `<p>Click the link below to verify your email:</p><p><a href="${link}">${link}</a></p>`,
+        email,
+        'Your verification code',
+        `<p>Your verification code is:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p><p>It expires in 15 minutes.</p>`,
       );
     } catch (e) {
+      // FIX: don't leave an orphaned, unusable code behind if the email never sent
       await this.prisma.actionToken
         .delete({ where: { id: created.id } })
         .catch(() => {});
       throw e;
     }
-    return { message: 'Verification email sent' };
   }
 
-  async confirmEmailVerification(token: string) {
-    let payload: { sub: string; purpose: string };
-    try {
-      payload = this.jwtService.verify(token, {
-        secret: process.env.JWT_ACTION_SECRET,
-      });
-    } catch {
+  // Public, unauthenticated: a user who can't log in yet (not verified) must
+  // still be able to ask for a fresh code. Always returns the same generic
+  // message whether or not the email exists or is already verified — same
+  // anti-enumeration pattern as requestPasswordReset() below.
+  async requestEmailVerification(email: string) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (user && !user.emailVerified) {
+      await this.sendVerificationCode(user.id, user.email);
+    }
+    return {
+      message: 'If this email exists and is unverified, a code has been sent',
+    };
+  }
+
+  async confirmEmailVerification(email: string, code: string) {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) {
       throw new BadRequestException({
-        code: 'TOKEN_EXPIRED_OR_INVALID_AUTH',
-        message: 'Link is expired or invalid',
+        code: 'CODE_EXPIRED_OR_INVALID_AUTH',
+        message: 'Code is expired or invalid',
       });
     }
-    const storedTokens = await this.prisma.actionToken.findMany({
+
+    const stored = await this.prisma.actionToken.findFirst({
       where: {
-        userId: payload.sub,
+        userId: user.id,
         purpose: 'EMAIL_VERIFICATION',
         used: false,
         expiresAt: { gt: new Date() },
       },
+      orderBy: { createdAt: 'desc' },
     });
-    let matchedTokenId: string | null = null;
-    for (const stored of storedTokens) {
-      const isMatch = await argon2.verify(stored.tokenHash, token);
-      if (isMatch) {
-        matchedTokenId = stored.id;
-        break;
-      }
-    }
-    if (!matchedTokenId) {
+
+    if (!stored) {
       throw new BadRequestException({
-        code: 'TOKEN_EXPIRED_OR_INVALID_AUTH',
-        message: 'Link is expired or invalid',
+        code: 'CODE_EXPIRED_OR_INVALID_AUTH',
+        message: 'Code is expired or invalid',
       });
     }
+
+    const isMatch = await argon2.verify(stored.tokenHash, code);
+    if (!isMatch) {
+      const attempts = stored.failedAttempts + 1;
+      // At 5 wrong attempts, the code is burned — a fresh one must be
+      // requested. This is what stops someone from brute-forcing all
+      // ~700,000 possible 6-character codes by just trying forever.
+      await this.prisma.actionToken.update({
+        where: { id: stored.id },
+        data: {
+          failedAttempts: attempts,
+          ...(attempts >= MAX_CODE_ATTEMPTS ? { used: true } : {}),
+        },
+      });
+      throw new BadRequestException({
+        code: 'CODE_EXPIRED_OR_INVALID_AUTH',
+        message:
+          attempts >= MAX_CODE_ATTEMPTS
+            ? 'Too many wrong attempts. Please request a new code'
+            : 'Code is expired or invalid',
+      });
+    }
+
     await this.prisma.actionToken.update({
-      where: { id: matchedTokenId },
+      where: { id: stored.id },
       data: { used: true },
     });
     await this.prisma.user.update({
-      where: { id: payload.sub },
+      where: { id: user.id },
       data: { emailVerified: true },
     });
     return { message: 'Email verified successfully' };
