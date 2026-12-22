@@ -45,9 +45,9 @@ export function toCreatorProfileView(
 ): CreatorProfileView {
   return {
     id: profile.id,
-    displayName: profile.displayName,
+    displayName: unlocked ? profile.displayName : null,
     avatarUrl: unlocked ? profile.avatarUrl : null,
-    bio: profile.bio,
+    bio: unlocked ? profile.bio : null,
     country: profile.country,
     city: profile.city,
     categories: profile.categories,

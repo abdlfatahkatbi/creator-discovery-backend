@@ -46,11 +46,6 @@ export class DiscoveryQueryDto extends PaginationQueryDto {
   maxFollowers?: number;
 
   @IsOptional()
-  @IsString()
-  @Length(2, 60)
-  search?: string;
-
-  @IsOptional()
   @IsIn(DISCOVERY_SORTS)
   sortBy: DiscoverySort = 'recent';
 }

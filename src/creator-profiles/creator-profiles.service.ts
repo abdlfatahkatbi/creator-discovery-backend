@@ -131,7 +131,9 @@ export class CreatorProfilesService {
     return toCreatorProfileView(profile, unlocked);
   }
 
-  private buildWhere(query: DiscoveryQueryDto): Prisma.CreatorProfileWhereInput {
+  private buildWhere(
+    query: DiscoveryQueryDto,
+  ): Prisma.CreatorProfileWhereInput {
     const where: Prisma.CreatorProfileWhereInput = { ...VISIBLE_ONLY };
 
     if (query.category) {
@@ -143,16 +145,18 @@ export class CreatorProfilesService {
     if (query.city) {
       where.city = { equals: query.city, mode: 'insensitive' };
     }
-    if (query.search) {
-      where.bio = { contains: query.search, mode: 'insensitive' };
-    }
 
     // Followers and platform filters live on the joined accounts table.
-    if (query.platform || query.minFollowers !== undefined || query.maxFollowers !== undefined) {
+    if (
+      query.platform ||
+      query.minFollowers !== undefined ||
+      query.maxFollowers !== undefined
+    ) {
       where.socialAccounts = {
         some: {
           ...(query.platform ? { platform: query.platform } : {}),
-          ...(query.minFollowers !== undefined || query.maxFollowers !== undefined
+          ...(query.minFollowers !== undefined ||
+          query.maxFollowers !== undefined
             ? {
                 followersCount: {
                   ...(query.minFollowers !== undefined
@@ -196,7 +200,9 @@ export class CreatorProfilesService {
     return unique;
   }
 
-  private normaliseAccounts(accounts: UpdateCreatorProfileDto['socialAccounts']) {
+  private normaliseAccounts(
+    accounts: UpdateCreatorProfileDto['socialAccounts'],
+  ) {
     if (!accounts) {
       return undefined;
     }
