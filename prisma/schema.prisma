@@ -280,6 +280,8 @@ model CreatorProfileUnlock {
 model SubscriptionPlan {
   id           String   @id @default(uuid())
   name         String
+    type         SubscriptionType
+
   price        Decimal  @db.Decimal(10, 2)
   currency     Currency
   durationDays Int
