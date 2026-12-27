@@ -89,8 +89,8 @@ enum AdvertisingRequestStatus {
 enum Currency {
   USD
   TRY
+  SYP
 }
-
 enum ActionTokenPurpose {
   EMAIL_VERIFICATION
   PASSWORD_RESET
@@ -241,6 +241,7 @@ model AdvertiserProfile {
   businessName String
   type         AdvertiserType
   category     String
+    address      String
   contactName  String
   phone        String
 
@@ -381,11 +382,12 @@ model AdvertisingRequest {
   businessInformation    String
   productOrService       String
   objective              String
-  targetAudience         String
-  preferredPlatforms     String[]
+  targetAudience         String[] 
+   preferredPlatforms     String[]
   preferredCountry       String
   preferredCity          String
-  budget                 String
+  budgetAmount           Decimal  @db.Decimal(14, 2)
+  budgetCurrency         Currency  
   expectedTimeline       String
   additionalRequirements String?
   contactInformation     String

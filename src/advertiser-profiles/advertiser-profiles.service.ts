@@ -14,6 +14,7 @@ import {
 // all of them present — see upsertMine() below.
 const REQUIRED_ON_CREATE = [
   'businessName',
+  'address',
   'type',
   'category',
   'contactName',
@@ -59,6 +60,7 @@ export class AdvertiserProfilesService {
           businessName: dto.businessName!,
           type: dto.type!,
           category: dto.category!,
+          address: dto.address!,
           contactName: dto.contactName!,
           phone: dto.phone!,
         },
@@ -76,6 +78,7 @@ export class AdvertiserProfilesService {
         }),
         ...(dto.type !== undefined && { type: dto.type }),
         ...(dto.category !== undefined && { category: dto.category }),
+        ...(dto.address !== undefined && { address: dto.address }),
         ...(dto.contactName !== undefined && { contactName: dto.contactName }),
         ...(dto.phone !== undefined && { phone: dto.phone }),
       },

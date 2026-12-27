@@ -10,6 +10,7 @@ export interface AdvertiserProfileView {
   businessName: string;
   type: AdvertiserType;
   category: string;
+  address: string;
   contactName: string;
   phone: string;
   currency: Currency;
@@ -19,6 +20,7 @@ export interface AdvertiserProfileRow {
   id: string;
   businessName: string;
   type: AdvertiserType;
+  address: string;
   category: string;
   contactName: string;
   phone: string;
@@ -32,6 +34,7 @@ export function toAdvertiserProfileView(
     id: profile.id,
     businessName: profile.businessName,
     type: profile.type,
+    address: profile.address,
     category: profile.category,
     contactName: profile.contactName,
     phone: profile.phone,

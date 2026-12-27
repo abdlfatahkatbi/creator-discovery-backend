@@ -23,6 +23,11 @@ export class UpdateAdvertiserProfileDto {
 
   @IsOptional()
   @IsString()
+  @Length(5, 150)
+  address?: string;
+
+  @IsOptional()
+  @IsString()
   @Length(2, 60)
   contactName?: string;
 
