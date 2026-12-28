@@ -42,12 +42,18 @@ export class CreatorProfilesController {
     return this.service.upsertMine(user.userId, dto);
   }
 
-  // Public: this is the teaser list shown on the landing page.
+  // Closed for launch: advertisers must not browse creators yet.
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   @Get()
   discover(@Query() query: DiscoveryQueryDto) {
     return this.service.discover(query);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.service.findOne(id);
