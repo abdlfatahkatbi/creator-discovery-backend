@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
+import { AdvertisingRequestsModule } from './advertising-requests/advertising-requests.module';
 import { MailModule } from './mail/mail.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CreatorProfilesModule } from './creator-profiles/creator-profiles.module';
@@ -19,6 +20,7 @@ import { AdvertiserProfilesModule } from './advertiser-profiles/advertiser-profi
     CatalogModule,
     CreatorProfilesModule,
     AdvertiserProfilesModule,
+    AdvertisingRequestsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

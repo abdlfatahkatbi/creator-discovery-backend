@@ -75,13 +75,16 @@ export class AuthService {
 
     // Send the first verification code immediately — the user has no access
     // token yet, so they can't call a protected "send me a code" route.
-    await this.sendVerificationCode(newUser.id, newUser.email);
-
+    const verificationEmailSent = await this.sendVerificationCode(
+      newUser.id,
+      newUser.email,
+    );
     return {
       id: newUser.id,
       email: newUser.email,
       role: newUser.role,
       emailVerified: newUser.emailVerified,
+      verificationEmailSent,
     };
   }
 
@@ -250,12 +253,13 @@ export class AuthService {
         'Your verification code',
         `<p>Your verification code is:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p><p>It expires in 15 minutes.</p>`,
       );
-    } catch (e) {
-      // FIX: don't leave an orphaned, unusable code behind if the email never sent
+      return true;
+    } catch {
+      // Don't leave an unusable code behind, and don't fail the whole request.
       await this.prisma.actionToken
         .delete({ where: { id: created.id } })
         .catch(() => {});
-      throw e;
+      return false;
     }
   }
 
